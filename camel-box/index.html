@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Camel Box Upload Animation</title>
+<style>
+  :root {
+    --sand: #f4e8d1;
+    --line: #d6be96;
+    --accent: #c87d32;
+    --text: #3a2e25;
+  }
+
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #faf6f0;
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+    margin: 0;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 480px;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 8px 24px rgba(58, 46, 37, 0.08);
+  }
+
+  /* ラクダが歩くレーン */
+  .stage {
+    position: relative;
+    height: 110px;
+    border-bottom: 4px solid var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 12px;
+    background: linear-gradient(to top, rgba(244, 232, 209, 0.45), transparent 60%);
+  }
+
+  /* 進捗に合わせて移動するラッパー */
+  .camel-track {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: calc(100% - 76px); /* ラクダの幅分を引いてはみ出し防止 */
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .camel-mover {
+    position: absolute;
+    bottom: -2px;
+    left: 0%; /* JSで 0%〜100% に更新 */
+    width: 76px;
+    height: 76px;
+    transition: left 0.12s linear;
+  }
+
+  /* 歩いているときの揺れ */
+  .is-walking .camel-body {
+    animation: bob 0.36s ease-in-out infinite alternate;
+    transform-origin: center bottom;
+  }
+  .is-walking .leg-a {
+    animation: stepA 0.36s ease-in-out infinite alternate;
+    transform-origin: 50% 0%;
+  }
+  .is-walking .leg-b {
+    animation: stepB 0.36s ease-in-out infinite alternate;
+    transform-origin: 50% 0%;
+  }
+
+  @keyframes bob {
+    from { transform: translateY(0px); }
+    to   { transform: translateY(-2.5px); }
+  }
+  @keyframes stepA {
+    from { transform: rotate(-14deg); }
+    to   { transform: rotate(14deg); }
+  }
+  @keyframes stepB {
+    from { transform: rotate(14deg); }
+    to   { transform: rotate(-14deg); }
+  }
+
+  /* 完了時に背中の箱が隠れて、右端に箱がポンッと落ちる */
+  .cargo-on-back {
+    transition: opacity 0.15s ease;
+  }
+  .is-done .cargo-on-back {
+    opacity: 0;
+  }
+
+  .goal-box {
+    position: absolute;
+    right: 6px;
+    bottom: 0;
+    width: 34px;
+    height: 30px;
+    opacity: 0;
+    transform: translateY(-26px) scale(0.8);
+    transition: opacity 0.15s ease, transform 0.35s cubic-bezier(0.22, 1.4, 0.36, 1);
+  }
+  .is-done .goal-box {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  /* 進捗テキスト＆操作ボタン */
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary {
+    background: #ece3d5;
+    color: var(--text);
+  }
+  input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+
+  /* 完了メッセージ */
+  .result {
+    margin-top: 16px;
+    padding: 12px 14px;
+    background: #faf3e6;
+    border-radius: 10px;
+    font-size: 14px;
+    display: none;
+    text-align: center;
+  }
+  .result.show { display: block; }
+  .code {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2 style="margin:0 0 12px; font-size:18px;">Camel Box アップロード</h2>
+
+  <!-- アニメーション領域 -->
+  <div class="stage" id="stage">
+    <div class="camel-track">
+      <div class="camel-mover" id="camelMover">
+        <!-- ラクダSVG（右向き） -->
+        <svg viewBox="0 0 100 100" width="76" height="76" aria-label="荷物を運ぶラクダ">
+          <!-- 脚（後ろ） -->
+          <rect class="leg-b" x="28" y="64" width="6" height="28" rx="3" fill="#b3783b"/>
+          <rect class="leg-a" x="58" y="64" width="6" height="28" rx="3" fill="#b3783b"/>
+
+          <!-- 胴体＋首＋顔 -->
+          <g class="camel-body">
+            <!-- しっぽ -->
+            <path d="M22 54 Q14 58 15 68" stroke="#c88d4b" stroke-width="3" fill="none" stroke-linecap="round"/>
+            <!-- 体 -->
+            <ellipse cx="44" cy="58" rx="24" ry="14" fill="#d99b52"/>
+            <!-- コブ -->
+            <path d="M30 50 Q42 32 54 50 Z" fill="#d99b52"/>
+            <!-- 背中の箱（100%で非表示にする） -->
+            <g class="cargo-on-back">
+              <rect x="31" y="28" width="22" height="18" rx="2" fill="#b87b44" stroke="#8a5a2b" stroke-width="2"/>
+              <line x1="31" y1="36" x2="53" y2="36" stroke="#8a5a2b" stroke-width="1.5"/>
+            </g>
+            <!-- 首〜頭 -->
+            <path d="M62 56 Q72 48 73 34 L79 34 Q82 48 70 62 Z" fill="#d99b52"/>
+            <ellipse cx="81" cy="34" rx="9" ry="6" fill="#d99b52"/>
+            <circle cx="77" cy="29" r="3" fill="#c88d4b"/>
+            <circle cx="83" cy="33" r="1.4" fill="#3a2e25"/>
+          </g>
+
+          <!-- 脚（手前） -->
+          <rect class="leg-a" x="34" y="64" width="6" height="28" rx="3" fill="#d99b52"/>
+          <rect class="leg-b" x="52" y="64" width="6" height="28" rx="3" fill="#d99b52"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 100%で置かれる箱 -->
+    <div class="goal-box" aria-hidden="true">
+      <svg viewBox="0 0 40 36" width="34" height="30">
+        <rect x="2" y="4" width="36" height="30" rx="3" fill="#b87b44" stroke="#8a5a2b" stroke-width="2.5"/>
+        <line x1="2" y1="16" x2="38" y2="16" stroke="#8a5a2b" stroke-width="2"/>
+        <rect x="16" y="4" width="8" height="12" fill="#e6c89c" opacity="0.7"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="meta">
+    <span id="statusText">待機中</span>
+    <span id="percentText">0%</span>
+  </div>
+
+  <div class="controls">
+    <button id="startBtn">送信デモ</button>
+    <button id="resetBtn" class="secondary">リセット</button>
+    <input type="range" id="range" min="0" max="100" value="0" aria-label="進捗スライダー">
+  </div>
+
+  <div class="result" id="result">
+    荷物をボックスに置きました！
+    <div class="code" id="pickupCode">482910</div>
+  </div>
+</div>
+
+<script>
+  const stage = document.getElementById('stage');
+  const camelMover = document.getElementById('camelMover');
+  const statusText = document.getElementById('statusText');
+  const percentText = document.getElementById('percentText');
+  const range = document.getElementById('range');
+  const result = document.getElementById('result');
+  let timer = null;
+
+  // 実際のアップロード処理からは setProgress(percent) を呼ぶだけでOK
+  function setProgress(pct) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    camelMover.style.left = p + '%';
+    percentText.textContent = p + '%';
+    range.value = p;
+
+    if (p === 0) {
+      stage.classList.remove('is-walking', 'is-done');
+      statusText.textContent = '待機中';
+      result.classList.remove('show');
+    } else if (p < 100) {
+      stage.classList.add('is-walking');
+      stage.classList.remove('is-done');
+      statusText.textContent = 'ラクダが運んでいます…';
+      result.classList.remove('show');
+    } else {
+      stage.classList.remove('is-walking');
+      stage.classList.add('is-done');
+      statusText.textContent = '配達完了！';
+      result.classList.add('show');
+    }
+  }
+
+  // デモ再生ボタン
+  document.getElementById('startBtn').addEventListener('click', () => {
+    clearInterval(timer);
+    let p = 0;
+    setProgress(0);
+    timer = setInterval(() => {
+      p += 2;
+      setProgress(p);
+      if (p >= 100) clearInterval(timer);
+    }, 60);
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    clearInterval(timer);
+    setProgress(0);
+  });
+
+  range.addEventListener('input', (e) => {
+    clearInterval(timer);
+    setProgress(Number(e.target.value));
+  });
+</script>
+
+</body>
+</html>
