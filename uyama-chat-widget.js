@@ -246,7 +246,7 @@
     chatBody.innerHTML += `<div class="uyama-message uyama-user">${userText}</div>`;
     input.value = "";
 
-    const res = await fetch("https://aitest.trc-wasps.workers.dev", {
+    const res = await fetch("https://aitest.ojapp.workers.dev", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
