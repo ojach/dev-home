@@ -47,7 +47,7 @@ const colors = {
 };
 
 async function loadStats() {
-  const res = await fetch("https://aitest.trc-wasps.workers.dev/stats");
+  const res = await fetch("https://aitest.ojapp.workers.dev/stats");
   rawData = await res.json();
   changeMode("daily");
   renderSummary(rawData);
